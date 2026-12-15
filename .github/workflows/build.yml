@@ -34,16 +34,19 @@ jobs:
 
       - name: Build
         shell: bash
-        run: gradle build --no-daemon --info 2>&1 | tee build.log
-
-      - name: Diagnostics
-        if: failure()
-        shell: bash
         run: |
-          echo "=== build.gradle repositories ==="
-          grep -n "libraries.minecraft.net" build.gradle || echo "build.gradle has NO mojang repo line"
-          echo "=== log hits ==="
-          grep -iE "lwjgl-freetype|libraries.minecraft.net|Resource missing|HTTP/1.1 404|Could not GET" build.log | head -60
+          set +e
+          gradle build --no-daemon --info > build.log 2>&1
+          code=$?
+          echo "################ DIAGNOSTICS ################"
+          echo "--- repositories block in build.gradle ---"
+          sed -n '/^repositories/,/^}/p' build.gradle
+          echo "--- repo hits in log ---"
+          grep -iE "libraries.minecraft.net|Resource missing|Could not GET|Searched in" build.log | sort -u | head -40
+          echo "--- last 40 lines ---"
+          tail -n 40 build.log
+          echo "################ END ################"
+          exit $code
 
       - uses: actions/upload-artifact@v4
         with:
