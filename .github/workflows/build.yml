@@ -36,16 +36,21 @@ jobs:
         shell: bash
         run: |
           set +e
+          if ! grep -q "libraries.minecraft.net" build.gradle; then
+            echo "mojang repo line missing in build.gradle, injecting"
+            sed -i '0,/^dependencies {/s//repositories {\n    maven { url = "https:\/\/libraries.minecraft.net\/" }\n    mavenCentral()\n}\n\ndependencies {/' build.gradle
+          fi
           gradle build --no-daemon --info > build.log 2>&1
           code=$?
-          echo "################ DIAGNOSTICS ################"
-          echo "--- repositories block in build.gradle ---"
-          sed -n '/^repositories/,/^}/p' build.gradle
-          echo "--- repo hits in log ---"
-          grep -iE "libraries.minecraft.net|Resource missing|Could not GET|Searched in" build.log | sort -u | head -40
-          echo "--- last 40 lines ---"
-          tail -n 40 build.log
-          echo "################ END ################"
+          {
+            echo "### diagnostics (exit $code)"
+            echo "mojang-repo-lines-in-build.gradle: $(grep -c 'libraries.minecraft.net' build.gradle)"
+            grep -iE "libraries.minecraft.net|Resource missing|Could not GET|Could not find|Searched in|What went wrong|error:" build.log | sort -u | head -40
+          } > diag.txt
+          cat diag.txt >> "$GITHUB_STEP_SUMMARY"
+          if [ $code -ne 0 ]; then
+            echo "::error title=DIAG::$(tr '\n' '|' < diag.txt | cut -c1-3500)"
+          fi
           exit $code
 
       - uses: actions/upload-artifact@v4
