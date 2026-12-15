@@ -1,0 +1,43 @@
+name: build
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.4.0'
+
+      - name: Resolve Fabric API version for the target Minecraft
+        run: |
+          MC=$(grep '^minecraft_version=' gradle.properties | cut -d= -f2)
+          V=$(curl -fsS -G "https://api.modrinth.com/v2/project/fabric-api/version" \
+                --data-urlencode "game_versions=[\"$MC\"]" \
+                --data-urlencode 'loaders=["fabric"]' | jq -r '.[0].version_number // empty')
+          if [ -z "$V" ]; then
+            echo "no Fabric API build found for Minecraft $MC on Modrinth"
+            exit 1
+          fi
+          echo "fabric_api_version=$V"
+          sed -i "s/^fabric_api_version=.*/fabric_api_version=$V/" gradle.properties
+
+      - name: Build
+        run: gradle build --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: webguard-jar
+          path: |
+            build/libs/*.jar
+            !build/libs/*-sources.jar
